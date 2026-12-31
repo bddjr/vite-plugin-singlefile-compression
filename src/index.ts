@@ -32,8 +32,12 @@ export function singleFileCompression(opt?: Options): PluginOption {
         configResolved(c) {
             conf = c
         },
-        generateBundle(outputOptions, bundle, isWrite) {
-            return generateBundle.call(this, bundle, conf, innerOptions)
+        generateBundle: {
+            // 修复 #21：等 Vite 替换 __VITE_PRELOAD__ 占位符后再内联 JS，避免动态导入时报 ReferenceError。
+            order: "post",
+            handler(outputOptions, bundle, isWrite) {
+                return generateBundle.call(this, bundle, conf, innerOptions)
+            },
         },
     }
 }
@@ -58,7 +62,7 @@ function setConfig(this: ConfigPluginContext, opt: InnerOptions, config: UserCon
     build.assetsInlineLimit ??= () => true
     build.modulePreload ?? build.polyfillModulePreload ?? (build.modulePreload = { polyfill: false })
 
-    if (this.meta.rolldownVersion) {
+    if (this?.meta?.rolldownVersion) {
         // Vite 8
         const rolldownOptions = build.rolldownOptions ?? build.rollupOptions ?? (build.rolldownOptions = {})
 
@@ -392,16 +396,6 @@ async function generateBundle(this: PluginContext, bundle: OutputBundle, config:
 
             if (options.useImportMetaPolyfill)
                 newJSCode.push(template.importmeta(scriptName))
-
-            // 此 polyfill 仅在以下选项的值为 false 时需要。
-            // config.build.rolldownOptions.output.codeSplitting
-            if (/\b__VITE_PRELOAD__\b/.test(code)) {
-                if (code.startsWith('var ')) {
-                    code = 'var __VITE_PRELOAD__,' + code.slice(4)
-                } else {
-                    newJSCode.push("var __VITE_PRELOAD__")
-                }
-            }
 
             newJSCode.push(code)
         } else {
