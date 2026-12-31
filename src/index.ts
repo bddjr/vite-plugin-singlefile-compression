@@ -1,8 +1,10 @@
 import type { UserConfig, PluginOption, ResolvedConfig, ConfigPluginContext, ConfigEnv } from "vite"
 import type { OutputBundle, OutputChunk, OutputAsset, PluginContext } from 'rolldown'
 import pc from "picocolors"
-import { minify as htmlMinify } from 'html-minifier-terser'
-import { JSDOM } from 'jsdom'
+import { defaultTreeAdapter as tree, serializeOuter } from 'parse5'
+import { attr, setAttr, createElement, parseHTML, serializeHTML, type Element } from './html.js'
+import { minifyHTML } from './minify-html.js'
+import { minifyInlineJS } from './minify-inline-js.js'
 
 import path from 'path'
 import fs from 'fs'
@@ -14,11 +16,10 @@ import type { RollupOptions } from "@bddjr/types-rollupoptions-4.43.0"
 import { template } from './getTemplate.js'
 import { toDataURL, toDataURL_andGetByteLength } from "./dataurl.js"
 import { kB } from "./kB.js"
-import { getInnerOptions, type Options, type InnerOptions as InnerOptions, type HtmlMinifierOptions, defaultHtmlMinifierTerserOptions } from "./options.js"
+import { getInnerOptions, type Options, type InnerOptions as InnerOptions } from "./options.js"
 import { cutPrefix } from "./cutPrefix.js"
 import { type CompressFormat, type CompressFormatAlias, type Compressor } from "./compress.js"
 import { sourceToString } from "./source-to-string"
-import { hasSubstring } from "./has-substring"
 
 export function singleFileCompression(opt?: Options): PluginOption {
     let conf: ResolvedConfig
@@ -46,11 +47,9 @@ export default singleFileCompression
 
 export {
     Options,
-    HtmlMinifierOptions,
     CompressFormat,
     CompressFormatAlias,
     Compressor,
-    defaultHtmlMinifierTerserOptions,
 }
 
 function setConfig(this: ConfigPluginContext, opt: InnerOptions, config: UserConfig, env: ConfigEnv) {
@@ -105,26 +104,11 @@ async function generateBundle(this: PluginContext, bundle: OutputBundle, config:
         delete bundle["index.html"]
     }
 
-    let fakeScript = ''
-    const regenerateFakeScript = () => {
-        const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$0123456789'
-        fakeScript = alphabet.charAt(Math.random() * 54)
-        for (let i = 1; i < 8; i++) {
-            fakeScript += alphabet.charAt(Math.random() * 64)
-        }
-        fakeScript += '()'
-    }
-    regenerateFakeScript()
-
     const distURL = pathToFileURL(config.build.outDir).href + '/'
     /** "assets/" */
     const assetsDir = path.posix.join(config.build.assetsDir, '/')
     /** "./assets/" */
     const assetsDirWithBase = config.base + assetsDir
-    /** '[href^="./assets/"]' */
-    const assetsHrefSelector = `[href^="${assetsDirWithBase}"]`
-    /** '[src^="./assets/"]' */
-    const assetsSrcSelector = `[src^="${assetsDirWithBase}"]`
 
     const globalDelete = new Set<string>()
     const globalDoNotDelete = new Set<string>()
@@ -161,27 +145,28 @@ async function generateBundle(this: PluginContext, bundle: OutputBundle, config:
         // init
         const htmlChunk = bundle[htmlFileName] as OutputAsset
             , oldHTML = sourceToString(htmlChunk.source)
-            , dom = new JSDOM(oldHTML)
-            , document = dom.window.document
+            , page = parseHTML(oldHTML)
+            , { elements, head, body } = page
             , thisDel = new Set<string>()
             , newJSCode: string[] = []
-            , scriptElement = document.querySelector<HTMLScriptElement>(`script[type=module]${assetsSrcSelector}`)
-            , scriptName = (
-                scriptElement
-                    ? cutPrefix(scriptElement.getAttribute('src')!, config.base)
-                    : ''
-            )
-            , compressHeadElements: HTMLElement[] = []
+            , scriptElement = elements.find(e => e.tagName === 'script'
+                && attr(e, 'type')?.toLowerCase() === 'module'
+                && attr(e, 'src')?.startsWith(assetsDirWithBase))
+            , scriptName = scriptElement ? cutPrefix(attr(scriptElement, 'src')!, config.base) : ''
+            , compressHeadElements: Element[] = []
 
         let oldSize = options.quiet ? NaN : Buffer.byteLength(oldHTML)
 
-        scriptElement?.remove()
+        if (scriptElement) tree.detachNode(scriptElement)
+        if (options.minifyInlineJS) await minifyInlineJS(elements, htmlFileName)
 
         // get css tag
         let allCSS = ''
-        const linkStylesheet = document.querySelectorAll<HTMLLinkElement>(`link[rel=stylesheet]${assetsHrefSelector}`)
+        const linkStylesheet = elements.filter(e => e.tagName === 'link'
+            && attr(e, 'rel')?.toLowerCase() === 'stylesheet'
+            && attr(e, 'href')?.startsWith(assetsDirWithBase))
         for (const element of linkStylesheet) {
-            const name = cutPrefix(element.href, config.base)
+            const name = cutPrefix(attr(element, 'href')!, config.base)
             thisDel.add(name)
             const css = bundle[name] as OutputAsset
             const cssSource = sourceToString(css.source)
@@ -197,17 +182,16 @@ async function generateBundle(this: PluginContext, bundle: OutputBundle, config:
             }
             // remove tag
             if (options.enableCompress)
-                element.remove()
+                tree.detachNode(element)
         }
         if (allCSS) {
-            const e = document.createElement('style')
-            e.innerHTML = allCSS
+            const e = createElement('style', allCSS)
             if (options.enableCompress) {
                 compressHeadElements.push(e)
             } else {
-                linkStylesheet[0].before(e)
+                tree.insertBefore(linkStylesheet[0].parentNode!, e, linkStylesheet[0])
                 for (const e of linkStylesheet) {
-                    e.remove()
+                    tree.detachNode(e)
                 }
             }
         }
@@ -215,8 +199,10 @@ async function generateBundle(this: PluginContext, bundle: OutputBundle, config:
         // inline html assets
         const assetsDataURL = {} as { [key: string]: string }
         if (options.tryInlineHtmlAssets) {
-            for (const element of document.querySelectorAll<HTMLImageElement>(assetsSrcSelector)) {
-                const name = cutPrefix(element.src, assetsDirWithBase)
+            for (const element of elements) {
+                const src = attr(element, 'src')
+                if (element === scriptElement || !src?.startsWith(assetsDirWithBase)) continue
+                const name = cutPrefix(src, assetsDirWithBase)
                 if (/\.js$/i.test(name))
                     continue
                 if (!options.enableCompress || !Object.prototype.hasOwnProperty.call(assetsDataURL, name)) {
@@ -247,23 +233,16 @@ async function generateBundle(this: PluginContext, bundle: OutputBundle, config:
                     if (options.enableCompress) {
                         assetsDataURL[name] = dataURL
                     } else {
-                        element.src = dataURL
+                        setAttr(element, 'src', dataURL)
                     }
                 }
                 if (options.enableCompress) {
-                    element.src = `data:${name}`
+                    setAttr(element, 'src', `data:${name}`)
                 }
             }
         }
 
         // inline html favicon
-        const createIconElement = (href?: string | null) => {
-            const e = document.createElement('link')
-            e.rel = 'icon'
-            if (href != null) e.href = href
-            return e
-        }
-
         const getPublicIcon = (faviconName: string) => {
             if (Object.prototype.hasOwnProperty.call(globalPublicFilesCache, faviconName)) {
                 return globalPublicFilesCache[faviconName]
@@ -286,48 +265,41 @@ async function generateBundle(this: PluginContext, bundle: OutputBundle, config:
             }
         }
 
-        const linkFaviconAll = document.querySelectorAll<HTMLLinkElement>(`link[rel=icon][href]:not([href=""]),link[rel="shortcut icon"][href]:not([href=""])`)
+        const linkFaviconAll = elements.filter(e => e.tagName === 'link'
+            && /^(shortcut )?icon$/i.test(attr(e, 'rel') ?? '') && attr(e, 'href'))
 
         if (linkFaviconAll.length == 0) {
             if (options.tryInlineHtmlPublicIcon) {
                 const fileCache = getPublicIcon('favicon.ico')
                 if (fileCache) {
                     if (!options.quiet) oldSize += fileCache.size
-                    const e = createIconElement(fileCache.dataURL)
+                    const e = createElement('link')
+                    setAttr(e, 'rel', 'icon')
+                    setAttr(e, 'href', fileCache.dataURL)
                     if (options.enableCompressInlinedIcon) {
                         compressHeadElements.push(e)
                     } else {
-                        document.head.appendChild(e)
+                        tree.appendChild(head, e)
                     }
                 }
             }
         } else for (const linkFavicon of linkFaviconAll) {
-            let faviconName = linkFavicon.href
+            let faviconName = attr(linkFavicon, 'href')!
             const faviconIsDataURL = /^data:/i.test(faviconName)
             if (!faviconIsDataURL)
                 faviconName = cutPrefix(faviconName, config.base)
 
             const setFaviconDataURL = (dataURL: string) => {
+                setAttr(linkFavicon, 'href', dataURL)
                 if (options.enableCompressInlinedIcon) {
-                    if (linkFavicon) {
-                        linkFavicon.remove()
-                        linkFavicon.href = dataURL
-                        compressHeadElements.push(linkFavicon)
-                    } else {
-                        compressHeadElements.push(createIconElement(dataURL))
-                    }
-                } else {
-                    if (linkFavicon) {
-                        linkFavicon.href = dataURL
-                    } else {
-                        document.head.appendChild(createIconElement(dataURL))
-                    }
+                    tree.detachNode(linkFavicon)
+                    compressHeadElements.push(linkFavicon)
                 }
             }
 
             if (faviconIsDataURL) {
                 if (options.enableCompressInlinedIcon) {
-                    linkFavicon.remove()
+                    tree.detachNode(linkFavicon)
                     compressHeadElements.push(linkFavicon)
                 }
             } else if (bundleAssetsNames.includes(faviconName)) {
@@ -347,27 +319,8 @@ async function generateBundle(this: PluginContext, bundle: OutputBundle, config:
 
         // compressHeadElements
         if (compressHeadElements.length) {
-            const html = compressHeadElements.map(v => v.outerHTML).join('')
+            const html = compressHeadElements.map(v => serializeOuter(v)).join('')
             newJSCode.push(`document.head.insertAdjacentHTML("beforeend",${JSON.stringify(html)})`)
-        }
-
-        // generate html
-        let newHTML = ''
-        const fakeScriptElement = document.body.appendChild(document.createElement('script'))
-        for (; ;) {
-            fakeScriptElement.innerHTML = fakeScript
-            newHTML = dom.serialize()
-            const has = hasSubstring(newHTML, fakeScript)
-            if (has === 0) throw Error(`Failed to inject fakeScript`);
-            if (has === 1) {
-                if (!options.htmlMinifierTerser) break;
-                // minify html
-                newHTML = await htmlMinify(newHTML, options.htmlMinifierTerser)
-                const has = hasSubstring(newHTML, fakeScript)
-                if (has === 0) throw Error(`Failed to inject fakeScript`);
-                if (has === 1) break;
-            }
-            regenerateFakeScript()
         }
 
         // fill script
@@ -407,7 +360,9 @@ async function generateBundle(this: PluginContext, bundle: OutputBundle, config:
             outputScript = await template.base(outputScript, options.compressFormat, options.useBase128, options.compressor)
         }
 
-        htmlChunk.source = newHTML = newHTML.replace(fakeScript, () => outputScript)
+        tree.appendChild(body, createElement('script', outputScript))
+        const newHTML = options.minifyHTML ? minifyHTML(page, allCSS) : serializeHTML(page.document)
+        htmlChunk.source = newHTML
 
         // log
         if (!options.quiet) console.log("  " + pc.gray(kB(oldSize) + " -> ") + pc.cyanBright(kB(Buffer.byteLength(newHTML))) + '\n')

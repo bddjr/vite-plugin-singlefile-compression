@@ -1,6 +1,6 @@
 {
   "name": "vite-plugin-singlefile-compression",
-  "version": "2.4.12",
+  "version": "2.5.0",
   "author": "bddjr",
   "license": "MIT",
   "description": "Compress all assets and embeds them into dist/index.html, making it convenient to share as a single HTML file.",
@@ -78,7 +78,7 @@
     "vite-plugin-singlefile",
     "vite-plugin-compression",
     "vite-plugin-compression2",
-    "html-minifier-terser"
+    "parse5"
   ],
   "peerDependencies": {
     "@types/node": "*",
@@ -91,15 +91,13 @@
   },
   "dependencies": {
     "base128-ascii": "^6.3.0",
-    "html-minifier-terser": "^8.0.0",
-    "jsdom": ">=31.3.0",
     "mini-svg-data-uri": "^1.4.4",
     "mrmime": "^2.0.1",
+    "parse5": "^8.1.1",
     "picocolors": "^1.1.1"
   },
   "devDependencies": {
     "@bddjr/types-rollupoptions-4.43.0": "4.43.0",
-    "@types/jsdom": ">=30.0.0",
     "@types/node": "catalog:",
     "rolldown": "^1.6.0",
     "rolldown-plugin-dts": "^0.31.3",

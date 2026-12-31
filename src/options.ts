@@ -1,4 +1,3 @@
-import { Options as HtmlMinifierOptions } from 'html-minifier-terser'
 import { CompressFormat, compressFormatAlias, CompressFormatAlias, Compressor } from './compress.js'
 
 export interface Options {
@@ -44,11 +43,14 @@ export interface Options {
      */
     compressor?: Compressor
 
-    /**
-     * https://github.com/terser/html-minifier-terser?tab=readme-ov-file#options-quick-reference
-     * @default defaultHtmlMinifierTerserOptions
-     */
-    htmlMinifierTerser?: HtmlMinifierOptions | boolean
+    /** Compact HTML markup, comments and collapsible whitespace. @default true */
+    minifyHTML?: boolean
+
+    /** Minify classic inline scripts in place using Vite's minifier. @default true */
+    minifyInlineJS?: boolean
+
+    /** @deprecated Use minifyHTML. Legacy option objects no longer configure a minifier. */
+    htmlMinifierTerser?: boolean | object
 
     /**
      * Try inline html used assets, if inlined or not used in JS.
@@ -98,22 +100,14 @@ export interface Options {
     quiet?: boolean
 }
 
-export const defaultHtmlMinifierTerserOptions: HtmlMinifierOptions = {
-    removeAttributeQuotes: true,
-    removeComments: true,
-    collapseWhitespace: true,
-    removeOptionalTags: true,
-    removeRedundantAttributes: true,
-    minifyJS: false,
-}
-
 export interface InnerOptions {
     rename: string | undefined
     enableCompress: boolean
     useBase128: boolean
     compressFormat: CompressFormat
     compressor: Compressor | undefined
-    htmlMinifierTerser: HtmlMinifierOptions | false
+    minifyHTML: boolean
+    minifyInlineJS: boolean
     tryInlineHtmlAssets: boolean
     removeInlinedAssetFiles: boolean
     tryInlineHtmlPublicIcon: boolean
@@ -149,10 +143,8 @@ export function getInnerOptions(opt?: Options): InnerOptions {
         compressor:
             typeof opt.compressor == 'function' ? opt.compressor : undefined,
 
-        htmlMinifierTerser:
-            opt.htmlMinifierTerser == null || opt.htmlMinifierTerser === true
-                ? defaultHtmlMinifierTerserOptions
-                : opt.htmlMinifierTerser,
+        minifyHTML: opt.minifyHTML ?? (opt.htmlMinifierTerser !== false),
+        minifyInlineJS: opt.minifyInlineJS ?? true,
 
         tryInlineHtmlAssets:
             opt.tryInlineHtmlAssets ?? true,
@@ -175,5 +167,3 @@ export function getInnerOptions(opt?: Options): InnerOptions {
         quiet: opt.quiet ?? false,
     }
 }
-
-export { HtmlMinifierOptions }

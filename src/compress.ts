@@ -37,7 +37,7 @@ export const compressFormatAlias = {
 } as const satisfies Record<string, CompressFormat>
 
 export type Compressor = ((script: string) => (Uint8Array | Promise<Uint8Array>))
-export type CompressFormat = keyof typeof compressors | CompressionFormat
+export type CompressFormat = keyof typeof compressors
 export type CompressFormatAlias = keyof typeof compressFormatAlias
 
 function switchCompressor(format: CompressFormat): Compressor {
@@ -59,7 +59,7 @@ function switchCompressor(format: CompressFormat): Compressor {
         }
     }
     try {
-        const cs = new CompressionStream(format as CompressionFormat)
+        const cs = new CompressionStream(format as ConstructorParameters<typeof CompressionStream>[0])
         return (script: string) => new Response(
             new Response(script).body!.pipeThrough(cs)
         ).bytes()

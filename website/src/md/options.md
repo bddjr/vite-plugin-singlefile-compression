@@ -65,15 +65,31 @@ This option is only valid when the `enableCompress` option is set to true.
 
 type: `(script: string) => (Uint8Array | Promise<Uint8Array>)`
 
-### htmlMinifierTerser
+### minifyHTML
 
-https://github.com/terser/html-minifier-terser?tab=readme-ov-file#options-quick-reference
+Default: `true` (boolean)
 
-default: `defaultHtmlMinifierTerserOptions`
+Minify the head and body. Remove ordinary comments, shorten attributes and omit
+optional tags where HTML permits. Keep inline word separators, preformatted text,
+and framework markers. JavaScript and CSS are not minified by this option.
 
-type:
- - `HtmlMinifierOptions`
- - `boolean`
+The minifier cannot compute the final CSS layout. Set `minifyHTML: false` if
+your page relies on exact whitespace or custom comment markers.
+
+Since 2.5.0, `htmlMinifierTerser: false` still disables minification, but custom
+Terser options and the old minifier exports are no longer supported.
+
+### minifyInlineJS
+
+Default: `true` (boolean)
+
+Classic inline scripts are minified in place by default. Set `minifyInlineJS: false`
+to leave them unchanged. This uses Vite's built-in minifier (Oxc via Rolldown on Vite 8,
+esbuild on Vite 3–7). No extra package is needed. Global names and script order
+are preserved. Scripts with `src`, modules, import maps and JSON data are skipped.
+
+This option is independent of `minifyHTML` and `enableCompress`. Classic
+scripts stay in the HTML so they can run synchronously during parsing.
 
 ### tryInlineHtmlAssets
 
