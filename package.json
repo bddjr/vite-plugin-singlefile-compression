@@ -1,6 +1,6 @@
 {
   "name": "vite-plugin-singlefile-compression",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "author": "bddjr",
   "license": "MIT",
   "description": "Compress all assets and embeds them into dist/index.html, making it convenient to share as a single HTML file.",
@@ -92,7 +92,7 @@
   "dependencies": {
     "base128-ascii": "^6.3.0",
     "mini-svg-data-uri": "^1.4.4",
-    "mrmime": "^2.0.1",
+    "mrmime-like-vite": "^2.0.1",
     "parse5": "^8.1.1",
     "picocolors": "^1.1.1"
   },

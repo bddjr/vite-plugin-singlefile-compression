@@ -26,7 +26,7 @@ importers:
       mini-svg-data-uri:
         specifier: ^1.4.4
         version: 1.4.4
-      mrmime:
+      mrmime-like-vite:
         specifier: ^2.0.1
         version: 2.0.1
       parse5:
@@ -1028,6 +1028,9 @@ packages:
   mini-svg-data-uri@1.4.4:
     resolution: {integrity: sha512-r9deDe9p5FJUPZAk3A59wGH7Ii9YrjjWw0jmw/liSbHl2CHiyXj6FcDXDu2K3TjVAXqiJdaw3xxwlZZr9E6nHg==}
     hasBin: true
+
+  mrmime-like-vite@2.0.1:
+    resolution: {integrity: sha512-el7oEOEpRjvk9tfE+M86KX9yk1wMqx9UwzmYQz0N3LGk3mpe9El5KlBrEWND49w+A4Gp5Rlff3XFM03BXt6+OA==}
 
   mrmime@2.0.1:
     resolution: {integrity: sha512-Y3wQdFg2Va6etvQ5I82yUhGdsKrcYox6p7FfL1LbK2J4V01F9TGlepTIhnK24t7koZibmg82KGglhA1XK5IsLQ==}
@@ -2243,6 +2246,8 @@ snapshots:
   mdurl@2.1.0: {}
 
   mini-svg-data-uri@1.4.4: {}
+
+  mrmime-like-vite@2.0.1: {}
 
   mrmime@2.0.1: {}
 

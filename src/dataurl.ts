@@ -1,5 +1,5 @@
 import svgToTinyDataUri from "mini-svg-data-uri";
-import { lookup } from 'mrmime'
+import { lookup } from 'mrmime-like-vite'
 import { toBase64 } from "./to-base64";
 import { textDecoder, textEncoder } from "./encoding-api";
 
