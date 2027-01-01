@@ -28,7 +28,7 @@ export function toDataURL_andGetByteLength(name: string, source: string | Uint8A
     if (typeof source == 'string')
         source = textEncoder.encode(source)
     return {
-        dataURL: `data:${lookup(name)};base64,${toBase64(source)}`,
+        dataURL: `data:${lookup(name) ?? 'application/octet-stream'};base64,${toBase64(source)}`,
         byteLength: source.byteLength,
     }
 }
