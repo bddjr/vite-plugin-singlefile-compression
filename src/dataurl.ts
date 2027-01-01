@@ -11,7 +11,7 @@ export function toDataURL(name: string, source: string | Uint8Array): string {
     }
     if (typeof source == 'string')
         source = textEncoder.encode(source)
-    return `data:${lookup(name)};base64,${toBase64(source)}`
+    return `data:${lookup(name) ?? 'application/octet-stream'};base64,${toBase64(source)}`
 }
 
 export function toDataURL_andGetByteLength(name: string, source: string | Uint8Array): { dataURL: string, byteLength: number } {
