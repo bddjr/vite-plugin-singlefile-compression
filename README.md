@@ -234,10 +234,11 @@ Preview: https://bddjr.github.io/vite-plugin-singlefile-compression/#/
 
 ```
 vite v8.4.6 building client environment for production...
+transforming...
 ✓ 48 modules transformed.
 rendering chunks...
 
-vite-plugin-singlefile-compression 2.5.0 deflate-raw base128-ascii
+vite-plugin-singlefile-compression 2.5.1 deflate-raw base128-ascii
 
   file:///D:/code/js/vite-plugin-singlefile-compression/website/dist/index.html
   139.747 kB -> 65.654 kB
@@ -247,7 +248,7 @@ Finish.
 computing gzip size...
 dist/index.html  65.65 kB │ gzip: 49.71 kB
 
-✓ built in 235ms
+✓ built in 221ms
 ```
 
 ## Clone
